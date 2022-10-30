@@ -5,6 +5,7 @@ import com.serwylo.lexica.game.CharProbGenerator;
 import com.serwylo.lexica.lang.Language;
 import com.serwylo.lexica.trie.util.LetterFrequency;
 
+import net.healeys.trie.Solution;
 import net.healeys.trie.StringTrie;
 import net.healeys.trie.Trie;
 import net.healeys.trie.WordFilter;
@@ -24,8 +25,10 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -71,7 +74,7 @@ public class GeneticAlgorithm {
 
     private void writeDistribution(Language language, File outputDir, Genome genome) throws IOException {
 
-        String fileName = language.getName() + " " + "Min: " + (int) genome.getFitness().stats.getMin() + " " + "Mean: " + (int) genome.getFitness().stats.getMean() + " " + "Max: " + (int) genome.getFitness().stats.getMax() + " " + "SD: " + (int) genome.getFitness().stats.getStandardDeviation() + " " + "Score: " + (int) genome.getFitness().getScore();
+        String fileName = language.getName() + " " + "Min: " + (int) genome.getFitness().stats.numWordStats.getMin() + " " + "Mean: " + (int) genome.getFitness().stats.numWordStats.getMean() + " " + "Max: " + (int) genome.getFitness().stats.numWordStats.getMax() + " " + "SD: " + (int) genome.getFitness().stats.numWordStats.getStandardDeviation() + " " + "Score: " + (int) genome.getFitness().getScore();
 
         File output = new File(outputDir, fileName);
         FileWriter writer = new FileWriter(output);
@@ -199,7 +202,7 @@ public class GeneticAlgorithm {
 
     static class Fitness {
 
-        private final SummaryStatistics stats;
+        private final ExtendedSummaryStatistics stats;
 
         public static Fitness calc(File trieDir, Genome genome, Language language) throws IOException {
             return calc(trieDir, genome, language, FITNESS_CALC_BOARDS_TO_GENERATE);
@@ -226,25 +229,26 @@ public class GeneticAlgorithm {
             return new ByteArrayInputStream(cachedTries.get(language));
         }
 
-        private static SummaryStatistics generateStats(File trieDir, Genome genome, Language language, int iterations) throws IOException {
-            SummaryStatistics stats = new SummaryStatistics();
+        private static ExtendedSummaryStatistics generateStats(File trieDir, Genome genome, Language language, int iterations) throws IOException {
+            ExtendedSummaryStatistics stats = new ExtendedSummaryStatistics();
             for (int i = 0; i < iterations; i++) {
                 Board board = genome.toCharProbGenerator().generateFourByFourBoard(null);
                 InputStream stream = trieReader(trieDir, language);
                 Trie dict = new StringTrie.Deserializer().deserialize(stream, board, language);
-                int numWords = dict.solver(board, new WordFilter.MinLength(3)).size();
-                stats.addValue(numWords);
+                Map<String, List<Solution>> solutions = dict.solver(board, new WordFilter.MinLength(3));
+                stats.addWordCount(solutions.size());
+                stats.addWordsOfRun(solutions.keySet());
             }
             return stats;
         }
 
-        Fitness(SummaryStatistics stats) {
+        Fitness(ExtendedSummaryStatistics stats) {
             this.stats = stats;
         }
 
         double getScore() {
 
-            return Math.max(1, stats.getMean() * stats.getMean() - stats.getStandardDeviation() * stats.getStandardDeviation() * FITNESS_CALC_STANDARD_DEVIATION_MULTIPLIER);
+            return Math.max(1, stats.numWordStats.getMean() * stats.numWordStats.getMean() - stats.numWordStats.getStandardDeviation() * stats.numWordStats.getStandardDeviation() * FITNESS_CALC_STANDARD_DEVIATION_MULTIPLIER);
 
         }
 
@@ -252,7 +256,7 @@ public class GeneticAlgorithm {
 
         public String toString() {
             if (cachedStringRepresentation == null) {
-                cachedStringRepresentation = "Min: " + (int) stats.getMin() + ", mean: " + (int) stats.getMean() + ", max: " + (int) stats.getMax() + ", stddev: " + (int) stats.getStandardDeviation() + ", score: " + (int) getScore();
+                cachedStringRepresentation = "Min: " + (int) stats.numWordStats.getMin() + ", mean: " + (int) stats.numWordStats.getMean() + ", max: " + (int) stats.numWordStats.getMax() + ", stddev: " + (int) stats.numWordStats.getStandardDeviation() + ", word_diversity: " + stats.getWordDiversity() + ", score: " + (int) getScore();
             }
 
             return cachedStringRepresentation;
@@ -396,4 +400,52 @@ public class GeneticAlgorithm {
             return new Genome(trieDir, language, child);
         }
     }
+
+
+}
+
+class ExtendedSummaryStatistics {
+    public SummaryStatistics numWordStats = new SummaryStatistics();
+    private LinkedList<Set<String>> wordsOfEachRun = new LinkedList<>();
+    private Double cachedWordDiversity = null;
+
+    public ExtendedSummaryStatistics() {
+
+    }
+
+    public void addWordCount(int wordCount) {
+        numWordStats.addValue(wordCount);
+    }
+
+    public void addWordsOfRun(Set<String> words) {
+        wordsOfEachRun.add(words);
+    }
+
+    public double getWordDiversity() {
+        Double ALLOWED_OCCURRENCES = 0.1; // still count a a word as unique if it appears in 10% of all boards or less
+        if (cachedWordDiversity == null) {
+            HashMap<String, Integer> uniqueWords = new HashMap<>();
+            int totalWords = 0;
+
+            for (Set<String> run : wordsOfEachRun) {
+                for (String s : run) {
+                    if (s.length() > 4) continue;
+                    totalWords += 1;
+                    uniqueWords.put(s, uniqueWords.getOrDefault(s, 0) + 1);
+                }
+            }
+
+            int numUniqueWords = 0;
+            for (Integer numOfOccurrences : uniqueWords.values()) {
+                if (numOfOccurrences <= 1 + Math.floor(wordsOfEachRun.size() * ALLOWED_OCCURRENCES)) {
+                    numUniqueWords += numOfOccurrences;
+                }
+            }
+
+            cachedWordDiversity = (double) numUniqueWords / (double) totalWords;
+        }
+
+        return cachedWordDiversity;
+    }
+
 }
