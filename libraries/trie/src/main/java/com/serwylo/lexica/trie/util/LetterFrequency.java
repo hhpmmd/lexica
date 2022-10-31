@@ -5,9 +5,12 @@ import com.serwylo.lexica.lang.Language;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+
+import kotlin.Pair;
 
 /**
  * For each word, we count up the number of times each character appears in the word.
@@ -18,6 +21,7 @@ public class LetterFrequency {
 
     private final Language language;
     private final HashMap<String, List<Integer>> letterCounts = new HashMap<>();
+    private final HashMap<Pair<String, String>, Integer>  transitionCounts = new HashMap<>();
     private HashMap<String, Integer> totalLetterCounts = null;
     private int maxCount = 0;
 
@@ -26,7 +30,10 @@ public class LetterFrequency {
     }
 
     public void addWord(String word) {
-        HashMap<String, Integer> counts = getLetterCountsForWord(word);
+        Pair<HashMap<String, Integer>, HashMap<Pair<String, String>, Integer>> countResult = getLetterCountsForWord(word);
+        HashMap<String, Integer> counts = countResult.component1();
+        HashMap<Pair<String, String>, Integer> transitionCountsLoc = countResult.component2();
+
         for (Map.Entry<String, Integer> entry : counts.entrySet()) {
             String letter = entry.getKey();
             int count = entry.getValue();
@@ -47,6 +54,19 @@ public class LetterFrequency {
             int previousValue = list.remove(index);
             list.add(index, previousValue + 1);
         }
+
+        for (Map.Entry<Pair<String, String>, Integer> entry : transitionCountsLoc.entrySet()) {
+            Pair<String, String> letters = entry.getKey();
+            int count = entry.getValue();
+
+            if (!transitionCounts.containsKey(letters)) {
+                transitionCounts.put(letters, count);
+            } else {
+                transitionCounts.put(letters, transitionCounts.get(letters) + count);
+            }
+
+        }
+
     }
 
     public Set<String> getLetters() {
@@ -94,8 +114,11 @@ public class LetterFrequency {
         return maxCount;
     }
 
-    public HashMap<String, Integer> getLetterCountsForWord(String word) {
+    public Pair<HashMap<String, Integer>, HashMap<Pair<String, String>, Integer>>  getLetterCountsForWord(String word) {
         HashMap<String, Integer> counts = new HashMap<>();
+        HashMap<Pair<String, String>, Integer> transitionCounts = new HashMap<>();
+
+        LinkedList<Integer> startIndices = new LinkedList();
 
         for (int i = 0; i < word.length(); i++) {
             String letter = word.substring(i, i + 1);
@@ -107,13 +130,31 @@ public class LetterFrequency {
                 } else {
                     counts.put(letter, counts.get(letter) + 1);
                 }
+                startIndices.add(i);
             }
 
             if (!letter.equals(letterWithSuffix)) {
                 i += letterWithSuffix.length() - 1;
             }
         }
-        return counts;
+
+        for (int j = 0; j < startIndices.size() - 1; j++) {
+            String a = word.substring(startIndices.get(j), startIndices.get(j)+1);
+            String b = word.substring(startIndices.get(j+1), startIndices.get(j+1)+1);
+            if (a.compareTo(b) > 0) {
+                String tmp = a;
+                a = b;
+                b = tmp;
+            }
+            Pair<String, String> p = new Pair(a, b);
+            if (transitionCounts.containsKey(p)) {
+                transitionCounts.put(p, transitionCounts.get(p) + 1);
+            } else {
+                transitionCounts.put(p, 1);
+            }
+        }
+
+        return new Pair(counts, transitionCounts);
     }
 
     public boolean shouldInclude(String word, int position) {

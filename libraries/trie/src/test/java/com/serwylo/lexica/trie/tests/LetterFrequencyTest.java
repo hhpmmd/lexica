@@ -59,13 +59,13 @@ public class LetterFrequencyTest {
     public void countLettersForWord() {
         LetterFrequency letters = new LetterFrequency(new EnglishGB());
 
-        HashMap<String, Integer> quitCount = letters.getLetterCountsForWord("quit");
+        HashMap<String, Integer> quitCount = letters.getLetterCountsForWord("quit").component1();
         assertEquals(quitCount.size(), 3);
         assertCount(quitCount, "q", 1);
         assertCount(quitCount, "i", 1);
         assertCount(quitCount, "t", 1);
 
-        HashMap<String, Integer> assessmentCount = letters.getLetterCountsForWord("assessment");
+        HashMap<String, Integer> assessmentCount = letters.getLetterCountsForWord("assessment").component1();
         assertEquals(assessmentCount.size(), 6);
         assertCount(assessmentCount, "a", 1);
         assertCount(assessmentCount, "s", 4);
