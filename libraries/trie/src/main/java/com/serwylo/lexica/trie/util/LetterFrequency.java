@@ -87,7 +87,7 @@ public class LetterFrequency {
             for (Map.Entry<String, List<Integer>> entry : letterCounts.entrySet()) {
                 List<Integer> countsForLetter = getCountsForLetter(entry.getKey());
                 int totalCountForLetter = 0;
-                for (int i = 1; i < countsForLetter.size(); i ++) {
+                for (int i = 0; i < countsForLetter.size(); i ++) { // why was i initialised to 1?
                     totalCountForLetter += countsForLetter.get(i);
                 }
 
@@ -114,7 +114,7 @@ public class LetterFrequency {
         return maxCount;
     }
 
-    public Pair<HashMap<String, Integer>, HashMap<Pair<String, String>, Integer>>  getLetterCountsForWord(String word) {
+    public Pair<HashMap<String, Integer>, HashMap<Pair<String, String>, Integer>> getLetterCountsForWord(String word) {
         HashMap<String, Integer> counts = new HashMap<>();
         HashMap<Pair<String, String>, Integer> transitionCounts = new HashMap<>();
 
@@ -155,6 +155,20 @@ public class LetterFrequency {
         }
 
         return new Pair(counts, transitionCounts);
+    }
+
+    public float getNormedTransitionValue(String a, String b) {
+        int totalFrequencyB = getTotalCountForLetter(b);
+
+        if (a.compareTo(b) > 0) {
+            String tmp = a;
+            a = b;
+            b = tmp;
+        }
+        if (!transitionCounts.containsKey(new Pair(a, b)))
+            return 0;
+        else
+            return (float) transitionCounts.get(new Pair(a, b)) / (float) totalFrequencyB;
     }
 
     public boolean shouldInclude(String word, int position) {

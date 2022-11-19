@@ -51,7 +51,8 @@ public class LanguageAnalysisApp {
             return;
         }
 
-        new GeneticAlgorithm().run(trieDir, dictDir, outputDir, language);
+//        new GeneticAlgorithm().run(trieDir, dictDir, outputDir, language);
+        new TransitionBasedSearch().run(trieDir, dictDir, outputDir, language);
     }
 
     private static void printUsage() {
