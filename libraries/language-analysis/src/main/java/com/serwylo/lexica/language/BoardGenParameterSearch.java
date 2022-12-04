@@ -23,6 +23,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -54,13 +55,18 @@ public abstract class BoardGenParameterSearch {
     }
 
     public void run(File trieDir, File dictionaryDir, File outputDir, Language language) throws IOException, InterruptedException {
+        GenomeBase best = null;
         for (int i = 0; i < numRuns(); i++) {
-            GenomeBase best = singleRun(trieDir, dictionaryDir, outputDir, language);
+            best = singleRun(trieDir, dictionaryDir, outputDir, language);
 
             System.out.println(best.getFitness());
 
             System.out.println("[" + language.getName() + ", run " + (i + 1) + "]");
             System.out.println(best.toString());
+            System.out.println("Random board:");
+            System.out.println(BoardGenParameterSearch.renderBoardToString(best.generate4x4Board()));
+            System.out.println("Random board:");
+            System.out.println(BoardGenParameterSearch.renderBoardToString(best.generate4x4Board()));
             System.out.println("Random board:");
             System.out.println(BoardGenParameterSearch.renderBoardToString(best.generate4x4Board()));
 
@@ -132,7 +138,7 @@ public abstract class BoardGenParameterSearch {
     }
 
     public static class Fitness {
-
+        final Set<String> languageSymbols;
         final ExtendedSummaryStatistics stats;
 
         public static Fitness calc(File trieDir, GenomeBase genome, Language language) throws IOException {
@@ -140,7 +146,7 @@ public abstract class BoardGenParameterSearch {
         }
 
         public static Fitness calc(File trieDir, GenomeBase genome, Language language, int work) throws IOException {
-            return new Fitness(generateStats(trieDir, genome, language, work));
+            return new Fitness(generateStats(trieDir, genome, language, work), language.getAllSymbols());
         }
 
         private static Map<Language, byte[]> cachedTries = new HashMap<>();
@@ -161,33 +167,55 @@ public abstract class BoardGenParameterSearch {
         }
 
         private static ExtendedSummaryStatistics generateStats(File trieDir, GenomeBase genome, Language language, int iterations) throws IOException {
-            ExtendedSummaryStatistics stats = new ExtendedSummaryStatistics();
+            int MAX_RE_RUNS = 2;
+            ExtendedSummaryStatistics stats = new ExtendedSummaryStatistics(language.getAllSymbols());
             for (int i = 0; i < iterations; i++) {
-                Board board = genome.generate4x4Board();
-                InputStream stream = trieReader(trieDir, language);
-                Trie dict = new StringTrie.Deserializer().deserialize(stream, board, language);
-                Map<String, List<Solution>> solutions = dict.solver(board, new WordFilter.MinLength(3));
-                stats.addWordCount(solutions.size());
-                stats.addWordsOfRun(solutions.keySet());
+                for (int j = 1; j <= MAX_RE_RUNS; j++) {
+                    Board board = genome.generate4x4Board();
+                    InputStream stream = trieReader(trieDir, language);
+                    Trie dict = new StringTrie.Deserializer().deserialize(stream, board, language);
+                    Map<String, List<Solution>> solutions = dict.solver(board, new WordFilter.MinLength(3));
+
+                    // in the real game, we re-roll boards that contain fewer than 45 solutions up to 5 times.
+                    // this is to emulate that behavior, thus to be more tolerant
+                    // if we have less that 45 solutions, and re-runs left, re-run
+                    // note that this does not select the best version found if multiple are below 45 solutions
+                    if (solutions.size() < 45 && j < MAX_RE_RUNS) continue;
+                    stats.addWordCount(solutions.size());
+                    stats.addSolutionsOfRun(solutions);
+                    stats.addBoard(board);
+                    break;
+                }
+
             }
             return stats;
         }
 
-        Fitness(ExtendedSummaryStatistics stats) {
+        Fitness(ExtendedSummaryStatistics stats, Set<String> languageSymbols) {
             this.stats = stats;
+            this.languageSymbols = languageSymbols;
+        }
+
+        double getScoreOriginal() {
+            return Math.max(1, stats.numWordStats.getMean() * stats.numWordStats.getMean() - stats.numWordStats.getStandardDeviation() * stats.numWordStats.getStandardDeviation() * FITNESS_CALC_STANDARD_DEVIATION_MULTIPLIER);
         }
 
         double getScore() {
-
-            return Math.max(1, stats.numWordStats.getMean() * stats.numWordStats.getMean() - stats.numWordStats.getStandardDeviation() * stats.numWordStats.getStandardDeviation() * FITNESS_CALC_STANDARD_DEVIATION_MULTIPLIER);
-
+            double baseScore = stats.getAboveGoalScore(200);
+            double word_diversity = stats.getWordDiversity();
+            double letter_div_boards = stats.getLetterDiversityBoards();
+            double letter_div_words = stats.getLetterDiversityWords().component2()*3;
+            double dropoutScore = stats.getDropoutScore();
+            double sum = 7*baseScore + letter_div_boards/4 + letter_div_words + word_diversity + dropoutScore/2;
+//            double sum = baseScore;
+            return Math.max(1, sum);
         }
 
         private String cachedStringRepresentation = null;
 
         public String toString() {
             if (cachedStringRepresentation == null) {
-                cachedStringRepresentation = "Min: " + (int) stats.numWordStats.getMin() + ", mean: " + (int) stats.numWordStats.getMean() + ", max: " + (int) stats.numWordStats.getMax() + ", stddev: " + (int) stats.numWordStats.getStandardDeviation() + ", word_diversity: " + stats.getWordDiversity() + ", score: " + (int) getScore();
+                cachedStringRepresentation = "Min: " + (int) stats.numWordStats.getMin() + ", mean: " + (int) stats.numWordStats.getMean() + ", max: " + (int) stats.numWordStats.getMax() + ", stddev: " + (int) stats.numWordStats.getStandardDeviation() + ", word_diversity: " + stats.getWordDiversity() + ", ldiv_words: " + stats.getLetterDiversityWords() + ", ldiv_boards: " + stats.getLetterDiversityBoards() + ", dropout_score: " + stats.getDropoutScore() + ", score: " + (int) getScore();
             }
 
             return cachedStringRepresentation;

@@ -1,6 +1,7 @@
 package com.serwylo.lexica.lang
 
 import java.util.*
+import kotlin.collections.HashSet
 
 abstract class Language {
 
@@ -44,6 +45,10 @@ abstract class Language {
         val lowerCaseLetter = letterWithMandatorySuffix.toLowerCase()
         return letterPoints[lowerCaseLetter]
                 ?: throw IllegalArgumentException("Language $name doesn't have a point value for the $lowerCaseLetter tile")
+    }
+
+    fun getAllSymbols(): Set<String> {
+        return letterPoints.keys
     }
 
     /**

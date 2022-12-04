@@ -164,7 +164,7 @@ public class Game implements Synchronizer.Counter {
 
 
 
-    public Game(Context context, GameMode gameMode, Language language, CharProbGenerator.BoardSeed boardSeed) {
+    public Game(Context context, GameMode gameMode, Language language, CharProbGeneratorWithLongings.BoardSeed boardSeed) {
         this.language = language;
         this.gameMode = gameMode;
         status = GameStatus.GAME_STARTING;
@@ -173,7 +173,7 @@ public class Game implements Synchronizer.Counter {
 
         loadSounds(context);
 
-        CharProbGenerator charProbs = getCharProbGenerator(context);
+        CharProbGeneratorWithLongings charProbs = getCharProbGenerator(context);
         Board board;
 
         switch (gameMode.getBoardSize()) {
@@ -203,10 +203,10 @@ public class Game implements Synchronizer.Counter {
     }
 
     @NonNull
-    private CharProbGenerator getCharProbGenerator(Context context) {
+    private CharProbGeneratorWithLongings getCharProbGenerator(Context context) {
         String lettersFileName = language.getLetterDistributionFileName();
         int id = context.getResources().getIdentifier("raw/" + lettersFileName.substring(0, lettersFileName.lastIndexOf('.')), null, context.getPackageName());
-        CharProbGenerator charProbs = new CharProbGenerator(context.getResources().openRawResource(id), getLanguage());
+        CharProbGeneratorWithLongings charProbs = new CharProbGeneratorWithLongings(context.getResources().openRawResource(id), getLanguage());
         return charProbs;
     }
 
@@ -219,14 +219,14 @@ public class Game implements Synchronizer.Counter {
     }
 
     public static Game generateGame(@NonNull Context context, @NonNull GameMode gameMode, @NonNull Language language, Long seed) {
-        Game bestGame = new Game(context, gameMode, language, new CharProbGenerator.BoardSeed(seed));
+        Game bestGame = new Game(context, gameMode, language, new CharProbGeneratorWithLongings.BoardSeed(seed));
         Board lastBoard = bestGame.board; // needed so we still receive deterministic boards, even when skipping tries
 
         int numAttempts = 0;
         while (bestGame.getMaxWordCount() < 45 && numAttempts < 5) {
             Log.d(TAG, "Generating another board, because the previous one only had " + bestGame.getMaxWordCount() + " words, but we want at least 45. Will give up after 5 tries.");
 
-            Game nextAttempt = new Game(context, gameMode, language, CharProbGenerator.BoardSeed.fromPreviousBoard(lastBoard));
+            Game nextAttempt = new Game(context, gameMode, language, CharProbGeneratorWithLongings.BoardSeed.fromPreviousBoard(lastBoard));
             lastBoard = nextAttempt.getBoard();
 
             if (nextAttempt.getMaxWordCount() > bestGame.getMaxWordCount()) {

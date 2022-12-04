@@ -13,15 +13,10 @@ import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.Callable;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 public class GeneticAlgorithm extends BoardGenParameterSearch {
 
@@ -62,12 +57,15 @@ public class GeneticAlgorithm extends BoardGenParameterSearch {
             List<Genome> nextPopulation = new ArrayList<>(currentPopulation.size());
 
             SummaryStatistics stats = summariseGenomeScores(currentPopulation);
-            for (Genome genome : currentPopulation) {
-                // Add the best scoring genome straight into the new population
-                if ((int) genome.getFitness().getScore() == (int) stats.getMax() && nextPopulation.size() < MAX_BEST_TO_KEEP) {
-                    nextPopulation.add(genome);
-                }
+            for (int i=0; i < MAX_BEST_TO_KEEP; i++) {
+                nextPopulation.add(currentPopulation.get(currentPopulation.size() - 1 - i));
             }
+//            for (Genome genome : currentPopulation) {
+//                // Add the best scoring genome straight into the new population
+//                if ((int) genome.getFitness().getScore() == (int) stats.getMax() && nextPopulation.size() < MAX_BEST_TO_KEEP) {
+//                    nextPopulation.add(genome);
+//                }
+//            }
 
             while (nextPopulation.size() < currentPopulation.size()) {
                 // 10% of the time throw in a new random genome to refresh the population.
@@ -84,7 +82,7 @@ public class GeneticAlgorithm extends BoardGenParameterSearch {
 
             Fitness best = nextPopulation.get(nextPopulation.size() - 1).getFitness();
 
-            System.out.println("Iteration: " + (iteration + 1) + " (" + (int) best.getScore() + ") [" + best + "]");
+            System.out.println("o> Iteration: " + (iteration + 1) + " (" + (int) best.getScore() + ") (" + (int) best.getScoreOriginal() + ") [" + best + "]");
 
             currentPopulation = nextPopulation;
         }
@@ -248,51 +246,5 @@ public class GeneticAlgorithm extends BoardGenParameterSearch {
         }
     }
 
-
-}
-
-class ExtendedSummaryStatistics {
-    public SummaryStatistics numWordStats = new SummaryStatistics();
-    private LinkedList<Set<String>> wordsOfEachRun = new LinkedList<>();
-    private Double cachedWordDiversity = null;
-
-    public ExtendedSummaryStatistics() {
-
-    }
-
-    public void addWordCount(int wordCount) {
-        numWordStats.addValue(wordCount);
-    }
-
-    public void addWordsOfRun(Set<String> words) {
-        wordsOfEachRun.add(words);
-    }
-
-    public double getWordDiversity() {
-        Double ALLOWED_OCCURRENCES = 0.1; // still count a a word as unique if it appears in 10% of all boards or less
-        if (cachedWordDiversity == null) {
-            HashMap<String, Integer> uniqueWords = new HashMap<>();
-            int totalWords = 0;
-
-            for (Set<String> run : wordsOfEachRun) {
-                for (String s : run) {
-                    if (s.length() > 4) continue;
-                    totalWords += 1;
-                    uniqueWords.put(s, uniqueWords.getOrDefault(s, 0) + 1);
-                }
-            }
-
-            int numUniqueWords = 0;
-            for (Integer numOfOccurrences : uniqueWords.values()) {
-                if (numOfOccurrences <= 1 + Math.floor(wordsOfEachRun.size() * ALLOWED_OCCURRENCES)) {
-                    numUniqueWords += numOfOccurrences;
-                }
-            }
-
-            cachedWordDiversity = (double) numUniqueWords / (double) totalWords;
-        }
-
-        return cachedWordDiversity;
-    }
 
 }
